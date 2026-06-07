@@ -1,0 +1,157 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  CREATOR
+  EVENTEE
+}
+
+enum EventStatus {
+  DRAFT
+  PUBLISHED
+  CANCELLED
+  COMPLETED
+}
+
+enum TicketStatus {
+  PENDING
+  CONFIRMED
+  CANCELLED
+  SCANNED
+}
+
+enum PaymentStatus {
+  PENDING
+  SUCCESS
+  FAILED
+  REFUNDED
+}
+
+enum NotificationType {
+  EVENT_UPDATE
+  EVENT_CANCEL
+  TICKET_CONFIRMED
+  TICKET_SCANNED
+  REMINDER
+  PAYMENT_SUCCESS
+  PAYMENT_FAILED
+}
+
+model User {
+  id            String   @id @default(uuid())
+  email         String   @unique
+  password      String
+  name          String
+  role          Role     @default(EVENTEE)
+  avatar        String?
+  phone         String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  events        Event[]
+  tickets       Ticket[]
+  notifications Notification[]
+  reminders     Reminder[]
+  refreshTokens RefreshToken[]
+
+  @@index([email])
+}
+
+model RefreshToken {
+  id        String   @id @default(uuid())
+  token     String   @unique
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+}
+
+model Event {
+  id           String      @id @default(uuid())
+  title        String
+  description  String
+  slug         String      @unique
+  location     String
+  venue        String?
+  startDate    DateTime
+  endDate      DateTime
+  imageUrl     String?
+  price        Float       @default(0)
+  capacity     Int
+  status       EventStatus @default(DRAFT)
+  category     String?
+  tags         String[]
+  creatorId    String
+  creator      User        @relation(fields: [creatorId], references: [id], onDelete: Cascade)
+  createdAt    DateTime    @default(now())
+  updatedAt    DateTime    @updatedAt
+
+  tickets      Ticket[]
+  reminders    Reminder[]
+
+  @@index([creatorId])
+  @@index([slug])
+  @@index([status])
+  @@index([startDate])
+}
+
+model Ticket {
+  id             String        @id @default(uuid())
+  eventId        String
+  event          Event         @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  userId         String
+  user           User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  status         TicketStatus  @default(PENDING)
+  qrCode         String?
+  qrPayload      String?
+  paymentRef     String?       @unique
+  paymentStatus  PaymentStatus @default(PENDING)
+  amountPaid     Float         @default(0)
+  scannedAt      DateTime?
+  scannedBy      String?
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+
+  @@index([eventId])
+  @@index([userId])
+  @@index([paymentRef])
+}
+
+model Notification {
+  id        String           @id @default(uuid())
+  userId    String
+  user      User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type      NotificationType
+  title     String
+  message   String
+  data      Json?
+  read      Boolean          @default(false)
+  createdAt DateTime         @default(now())
+
+  @@index([userId, read])
+}
+
+model Reminder {
+  id          String   @id @default(uuid())
+  userId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  eventId     String
+  event       Event    @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  daysBefore  Int
+  timeOfDay   String   @default("09:00")
+  sent        Boolean  @default(false)
+  scheduledAt DateTime
+  sentAt      DateTime?
+  createdAt   DateTime @default(now())
+
+  @@unique([userId, eventId, daysBefore, timeOfDay])
+  @@index([scheduledAt, sent])
+}
